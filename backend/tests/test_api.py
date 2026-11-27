@@ -4,6 +4,9 @@ import cv2
 import numpy as np
 from fastapi.testclient import TestClient
 
+from app.config import Settings
+from app.main import create_app
+
 
 def _encode_synthetic_triangle() -> bytes:
     img = np.zeros((240, 320, 3), dtype=np.uint8)
@@ -106,3 +109,30 @@ def test_vision_analyze_match_and_auto_register(client: TestClient, sample_dir: 
     assert unmatched_data["registered_piece"] is not None
     assert unmatched_data["registered_piece"]["name"] == "Cuña Triangular"
     assert unmatched_data["registered_piece"]["material"] == "Aluminio"
+
+
+def test_upload_size_limit_returns_413(tmp_path: Path, sample_dir: Path) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "limit_data",
+        sample_data_dir=sample_dir,
+        max_upload_bytes=64,
+    )
+    app = create_app(settings)
+    oversized = _encode_synthetic_triangle()
+    assert len(oversized) > 64
+
+    with TestClient(app) as limited_client:
+        create_res = limited_client.post(
+            "/api/pieces",
+            data={"name": "Too Big", "material": "Madera"},
+            files={"image": ("big.png", oversized, "image/png")},
+        )
+        assert create_res.status_code == 413
+
+        analyze_res = limited_client.post(
+            "/api/vision/analyze",
+            data={"threshold": "0.65"},
+            files={"image": ("big.png", oversized, "image/png")},
+        )
+        assert analyze_res.status_code == 413
+

@@ -28,6 +28,8 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
 
   const [threshold, setThreshold] = useState(0.65);
   const [autoRegister, setAutoRegister] = useState(false);
+  const [autoRegisterName, setAutoRegisterName] = useState("");
+  const [autoRegisterMaterial, setAutoRegisterMaterial] = useState("Madera / CNC");
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
 
@@ -47,54 +49,77 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
 
   useEffect(() => {
     return () => {
-      stopCamera();
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [previewUrl]);
 
-  function stopCamera() {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+  useEffect(() => {
+    function stopTracks() {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      setCameraActive(false);
     }
-    setCameraActive(false);
-  }
 
-  async function startCamera(nextFacing: "environment" | "user" = facingMode) {
-    stopCamera();
-    setCameraError(null);
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError("Tu navegador no soporta acceso a cámara en este contexto.");
+    if (mode !== "camera") {
+      stopTracks();
       return;
     }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: nextFacing } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+
+    let cancelled = false;
+
+    async function initCamera() {
+      stopTracks();
+      setCameraError(null);
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError("Tu navegador no soporta acceso a cámara en este contexto.");
+        return;
       }
-      setCameraActive(true);
-    } catch {
-      setCameraError("No se pudo acceder a la cámara. Verifica permisos o usa subida de archivo.");
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facingMode } },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        if (!cancelled) {
+          setCameraActive(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setCameraError(
+            "No se pudo acceder a la cámara. Verifica permisos o usa subida de archivo."
+          );
+        }
+      }
     }
-  }
+
+    void initCamera();
+
+    return () => {
+      cancelled = true;
+      stopTracks();
+    };
+  }, [mode, facingMode]);
 
   function handleModeChange(nextMode: InputMode) {
     setMode(nextMode);
-    if (nextMode === "camera") {
-      void startCamera(facingMode);
-    } else {
-      stopCamera();
-    }
   }
 
   function setImageFile(blob: Blob, filename: string) {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
     const url = URL.createObjectURL(blob);
     setSelectedBlob(blob);
     setSelectedName(filename);
@@ -142,6 +167,8 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
         filename: selectedName,
         threshold,
         auto_register: autoRegister,
+        register_name: autoRegister ? autoRegisterName : undefined,
+        material: autoRegister ? autoRegisterMaterial : undefined,
       });
       setResult(data);
       if (data.registered_piece) {
@@ -272,9 +299,7 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
                 type="button"
                 className="btn"
                 onClick={() => {
-                  const next = facingMode === "environment" ? "user" : "environment";
-                  setFacingMode(next);
-                  void startCamera(next);
+                  setFacingMode((prev) => (prev === "environment" ? "user" : "environment"));
                 }}
               >
                 <FlipHorizontal size={16} />
@@ -315,6 +340,42 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
           />
           Registrar automáticamente si no hay coincidencia
         </label>
+
+        {autoRegister && (
+          <div
+            style={{
+              marginTop: 10,
+              padding: 12,
+              borderRadius: "var(--radius-sm)",
+              background: "var(--bg-card)",
+              border: "1px solid var(--border-subtle)",
+            }}
+          >
+            <div className="form-group" style={{ marginTop: 0 }}>
+              <label className="form-label" htmlFor="auto-register-name">
+                Nombre opcional (auto-registro)
+              </label>
+              <input
+                id="auto-register-name"
+                className="input"
+                placeholder="Se generará automático si se deja vacío"
+                value={autoRegisterName}
+                onChange={(e) => setAutoRegisterName(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="auto-register-material">
+                Material
+              </label>
+              <input
+                id="auto-register-material"
+                className="input"
+                value={autoRegisterMaterial}
+                onChange={(e) => setAutoRegisterMaterial(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
 
         <button
           type="button"

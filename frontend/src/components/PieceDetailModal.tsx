@@ -71,6 +71,9 @@ export function PieceDetailModal({
     <dialog
       ref={dialogRef}
       className="modal-dialog"
+      onClick={(e) => {
+        if (e.target === dialogRef.current) onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

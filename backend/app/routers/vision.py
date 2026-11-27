@@ -41,6 +41,11 @@ async def analyze_image(
     assert settings.uploads_dir is not None
 
     raw_bytes = await image.read()
+    if len(raw_bytes) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail="La imagen supera el tamaño máximo permitido (10 MB).",
+        )
     try:
         bgr = decode_image_bytes(raw_bytes)
     except ValueError as exc:

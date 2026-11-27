@@ -54,6 +54,14 @@ def to_binary_mask(gray: np.ndarray) -> np.ndarray:
     else:
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
         _, binary = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        border_pixels = np.concatenate([binary[0, :], binary[-1, :], binary[:, 0], binary[:, -1]])
+        white_border_ratio = (
+            np.count_nonzero(border_pixels > 127) / border_pixels.size
+            if border_pixels.size > 0
+            else 0.0
+        )
+        if white_border_ratio > 0.75:
+            binary = cv2.bitwise_not(binary)
 
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     cleaned = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)

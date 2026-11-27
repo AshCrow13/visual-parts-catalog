@@ -25,11 +25,21 @@ export function App() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<PieceType | "">("");
   const [materialFilter, setMaterialFilter] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [debouncedMaterial, setDebouncedMaterial] = useState("");
 
   const [selectedPiece, setSelectedPiece] = useState<Piece | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setDebouncedMaterial(materialFilter);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search, materialFilter]);
 
   const notify = useCallback((message: string, variant: "success" | "error" = "success") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -53,9 +63,9 @@ export function App() {
     setLoadingPieces(true);
     try {
       const data = await listPieces({
-        search,
+        search: debouncedSearch,
         piece_type: typeFilter,
-        material: materialFilter,
+        material: debouncedMaterial,
       });
       setPieces(data);
     } catch (err) {
@@ -63,7 +73,7 @@ export function App() {
     } finally {
       setLoadingPieces(false);
     }
-  }, [materialFilter, notify, search, typeFilter]);
+  }, [debouncedMaterial, debouncedSearch, notify, typeFilter]);
 
   useEffect(() => {
     void refreshHealth();
@@ -111,7 +121,7 @@ export function App() {
   async function handleUpdatePiece(pieceId: string, payload: PieceUpdatePayload) {
     try {
       const updated = await updatePiece(pieceId, payload);
-      setPieces((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      await Promise.all([refreshHealth(), fetchPieces()]);
       notify(`Pieza "${updated.name}" actualizada.`, "success");
     } catch (err) {
       notify(err instanceof Error ? err.message : "Error actualizando pieza.", "error");

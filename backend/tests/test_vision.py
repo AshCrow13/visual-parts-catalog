@@ -127,3 +127,18 @@ def test_empty_image_is_indeterminado_and_no_false_match(sample_dir: Path) -> No
     ranked = matcher.rank_candidates(empty_gray, mask, classification, catalog_items)
     assert ranked
     assert ranked[0].similarity < 0.65
+
+
+def test_dark_object_on_light_background_inverts_cleanly() -> None:
+    rng = np.random.default_rng(7)
+    bg = np.clip(225 + rng.normal(0, 6, (240, 320)), 180, 255).astype(np.uint8)
+    pts = np.array([[160, 45], [75, 195], [245, 195]], dtype=np.int32)
+    cv2.fillPoly(bg, [pts], 45)
+
+    mask = to_binary_mask(bg)
+    border = np.concatenate([mask[0, :], mask[-1, :], mask[:, 0], mask[:, -1]])
+    assert (np.count_nonzero(border > 127) / border.size) < 0.10
+
+    classification, _ = classify_piece(bg, mask)
+    assert classification.piece_type == "Hembra"
+
