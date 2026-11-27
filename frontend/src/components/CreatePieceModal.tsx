@@ -17,6 +17,7 @@ interface CreatePieceModalProps {
 
 export function CreatePieceModal({ open, onClose, onCreate }: CreatePieceModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [pieceType, setPieceType] = useState<PieceType | "">("");
@@ -30,6 +31,7 @@ export function CreatePieceModal({ open, onClose, onCreate }: CreatePieceModalPr
 
     if (open) {
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setName("");
       setPieceType("");
       setMaterial("Madera / CNC");
@@ -84,6 +86,7 @@ export function CreatePieceModal({ open, onClose, onCreate }: CreatePieceModalPr
               Imagen de la pieza
             </label>
             <input
+              ref={fileInputRef}
               id="new-piece-file"
               type="file"
               accept="image/*"
