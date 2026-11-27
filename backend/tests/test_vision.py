@@ -1,0 +1,129 @@
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from app.schemas import PieceResponse
+from app.vision.classifier import classify_piece
+from app.vision.matcher import VisualMatcher
+from app.vision.preprocessing import to_binary_mask
+
+
+def _build_piece(name: str, piece_type: str, filename: str) -> PieceResponse:
+    return PieceResponse(
+        id=name.lower().replace(" ", "-"),
+        name=name,
+        piece_type=piece_type,  # type: ignore[arg-type]
+        material="Madera / CNC",
+        notes="",
+        image_filename=filename,
+        image_url=f"/uploads/{filename}",
+        width=160,
+        height=100,
+        white_area_pct=25.0,
+        contour_count=1,
+        created_at="2026-01-01T00:00:00Z",
+        updated_at="2026-01-01T00:00:00Z",
+    )
+
+
+def _rotate_and_scale(img: np.ndarray, angle: float, scale: float = 0.92) -> np.ndarray:
+    h, w = img.shape[:2]
+    center = (w / 2.0, h / 2.0)
+    matrix = cv2.getRotationMatrix2D(center, angle, scale)
+    rotated = cv2.warpAffine(
+        img,
+        matrix,
+        (w, h),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=0,
+    )
+    return cv2.GaussianBlur(rotated, (3, 3), 0)
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected_type"),
+    [
+        ("EspadaHembra.jpg", "Hembra"),
+        ("EspadaMacho.jpg", "Macho"),
+        ("RodamientoHembra.jpg", "Hembra"),
+        ("RodamientoMacho.jpg", "Macho"),
+    ],
+)
+def test_classify_sample_pieces(sample_dir: Path, filename: str, expected_type: str) -> None:
+    gray = cv2.imread(str(sample_dir / filename), cv2.IMREAD_GRAYSCALE)
+    assert gray is not None
+    mask = to_binary_mask(gray)
+    classification, metrics = classify_piece(gray, mask)
+
+    assert classification.piece_type == expected_type
+    assert classification.confidence >= 0.70
+    assert metrics.contour_count >= 1
+
+
+def test_matcher_exact_self_match(sample_dir: Path) -> None:
+    matcher = VisualMatcher()
+    samples = [
+        ("Espada Hembra", "Hembra", "EspadaHembra.jpg"),
+        ("Espada Macho", "Macho", "EspadaMacho.jpg"),
+        ("Rodamiento Hembra", "Hembra", "RodamientoHembra.jpg"),
+        ("Rodamiento Macho", "Macho", "RodamientoMacho.jpg"),
+    ]
+    catalog_items = [
+        (_build_piece(name, ptype, fname), sample_dir / fname) for name, ptype, fname in samples
+    ]
+
+    for name, _, fname in samples:
+        gray = cv2.imread(str(sample_dir / fname), cv2.IMREAD_GRAYSCALE)
+        assert gray is not None
+        mask = to_binary_mask(gray)
+        classification, _ = classify_piece(gray, mask)
+
+        ranked = matcher.rank_candidates(gray, mask, classification, catalog_items)
+        assert ranked
+        assert ranked[0].piece.name == name
+        assert ranked[0].similarity >= 0.85
+
+
+def test_matcher_rotated_and_scaled_variants(sample_dir: Path) -> None:
+    matcher = VisualMatcher()
+    samples = [
+        ("Espada Hembra", "Hembra", "EspadaHembra.jpg"),
+        ("Espada Macho", "Macho", "EspadaMacho.jpg"),
+        ("Rodamiento Hembra", "Hembra", "RodamientoHembra.jpg"),
+        ("Rodamiento Macho", "Macho", "RodamientoMacho.jpg"),
+    ]
+    catalog_items = [
+        (_build_piece(name, ptype, fname), sample_dir / fname) for name, ptype, fname in samples
+    ]
+
+    for name, _, fname in samples:
+        gray = cv2.imread(str(sample_dir / fname), cv2.IMREAD_GRAYSCALE)
+        assert gray is not None
+        variant = _rotate_and_scale(gray, angle=20.0, scale=0.92)
+        mask = to_binary_mask(variant)
+        classification, _ = classify_piece(variant, mask)
+
+        ranked = matcher.rank_candidates(variant, mask, classification, catalog_items)
+        assert ranked
+        assert ranked[0].piece.name == name
+        assert ranked[0].similarity >= 0.65
+
+
+def test_empty_image_is_indeterminado_and_no_false_match(sample_dir: Path) -> None:
+    matcher = VisualMatcher()
+    empty_gray = np.zeros((240, 320), dtype=np.uint8)
+    mask = to_binary_mask(empty_gray)
+    classification, metrics = classify_piece(empty_gray, mask)
+
+    assert classification.piece_type == "Indeterminado"
+    assert metrics.contour_count == 0
+
+    catalog_items = [
+        (_build_piece("Espada Macho", "Macho", "EspadaMacho.jpg"), sample_dir / "EspadaMacho.jpg"),
+    ]
+    ranked = matcher.rank_candidates(empty_gray, mask, classification, catalog_items)
+    assert ranked
+    assert ranked[0].similarity < 0.65

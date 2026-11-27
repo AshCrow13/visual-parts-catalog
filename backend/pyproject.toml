@@ -1,0 +1,35 @@
+[project]
+name = "visual-parts-catalog-backend"
+version = "0.1.0"
+description = "Backend API and OpenCV vision engine for the Visual Parts Catalog"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "opencv-python-headless>=4.10.0.84",
+    "numpy>=1.26.0,<2.3.0",
+    "pillow>=10.4.0",
+    "pydantic-settings>=2.5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "httpx>=0.27.0",
+    "ruff>=0.6.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

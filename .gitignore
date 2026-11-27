@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Node / Frontend
+node_modules/
+dist/
+*.local
+*.tsbuildinfo
+
+# Runtime data
+backend/data/
+
+# Environment & IDE
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
