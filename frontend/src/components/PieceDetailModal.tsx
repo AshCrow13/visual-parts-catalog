@@ -41,7 +41,7 @@ export function PieceDetailModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!piece) return;
+    if (!piece || !name.trim() || !material.trim()) return;
     setSaving(true);
     try {
       await onSave(piece.id, {
@@ -51,6 +51,8 @@ export function PieceDetailModal({
         notes: notes.trim(),
       });
       onClose();
+    } catch {
+      // Error already surfaced via toast in App
     } finally {
       setSaving(false);
     }
@@ -62,6 +64,8 @@ export function PieceDetailModal({
     try {
       await onDelete(piece.id);
       onClose();
+    } catch {
+      // Error already surfaced via toast in App
     } finally {
       setSaving(false);
     }
@@ -201,7 +205,11 @@ export function PieceDetailModal({
                   </div>
                 )}
 
-                <button type="submit" className="btn btn-primary" disabled={saving}>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={saving || !name.trim() || !material.trim()}
+                >
                   <Save size={15} />
                   {saving ? "Guardando..." : "Guardar cambios"}
                 </button>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createPiece,
   deletePiece,
@@ -32,6 +32,7 @@ export function App() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const fetchControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -60,18 +61,33 @@ export function App() {
   }, []);
 
   const fetchPieces = useCallback(async () => {
+    fetchControllerRef.current?.abort();
+    const controller = new AbortController();
+    fetchControllerRef.current = controller;
+
     setLoadingPieces(true);
     try {
       const data = await listPieces({
         search: debouncedSearch,
         piece_type: typeFilter,
         material: debouncedMaterial,
+        signal: controller.signal,
       });
-      setPieces(data);
+      if (!controller.signal.aborted) {
+        setPieces(data);
+      }
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
       notify(err instanceof Error ? err.message : "Error cargando catálogo.", "error");
     } finally {
-      setLoadingPieces(false);
+      if (fetchControllerRef.current === controller) {
+        setLoadingPieces(false);
+      }
     }
   }, [debouncedMaterial, debouncedSearch, notify, typeFilter]);
 
@@ -81,6 +97,9 @@ export function App() {
 
   useEffect(() => {
     void fetchPieces();
+    return () => {
+      fetchControllerRef.current?.abort();
+    };
   }, [fetchPieces]);
 
   async function handleSeedSamples() {
@@ -140,6 +159,16 @@ export function App() {
     }
   }
 
+  const hasActiveFilters = Boolean(search.trim() || typeFilter || materialFilter.trim());
+
+  function handleClearFilters() {
+    setSearch("");
+    setTypeFilter("");
+    setMaterialFilter("");
+    setDebouncedSearch("");
+    setDebouncedMaterial("");
+  }
+
   return (
     <div className="app-shell">
       <Header
@@ -152,15 +181,17 @@ export function App() {
       />
 
       <main className="app-main">
-        {activeTab === "scanner" ? (
+        <div hidden={activeTab !== "scanner"}>
           <ScannerView
+            active={activeTab === "scanner"}
             onPieceCreated={() => {
               void refreshHealth();
               void fetchPieces();
             }}
             onNotify={notify}
           />
-        ) : (
+        </div>
+        {activeTab === "catalog" && (
           <CatalogView
             pieces={pieces}
             loading={loadingPieces}
@@ -170,6 +201,8 @@ export function App() {
             onTypeFilterChange={setTypeFilter}
             materialFilter={materialFilter}
             onMaterialFilterChange={setMaterialFilter}
+            hasActiveFilters={hasActiveFilters}
+            onClearFilters={handleClearFilters}
             onSelectPiece={setSelectedPiece}
             onOpenCreate={() => setCreateModalOpen(true)}
             onSeedSamples={handleSeedSamples}

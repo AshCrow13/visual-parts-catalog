@@ -44,7 +44,7 @@ export function CreatePieceModal({ open, onClose, onCreate }: CreatePieceModalPr
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!file || !name.trim()) return;
+    if (!file || !name.trim() || !material.trim()) return;
     setSubmitting(true);
     try {
       await onCreate({
@@ -52,10 +52,12 @@ export function CreatePieceModal({ open, onClose, onCreate }: CreatePieceModalPr
         filename: file.name,
         name: name.trim(),
         piece_type: pieceType || undefined,
-        material: material.trim() || "Madera / CNC",
+        material: material.trim(),
         notes: notes.trim(),
       });
       onClose();
+    } catch {
+      // Error already surfaced via toast in App
     } finally {
       setSubmitting(false);
     }
@@ -161,7 +163,7 @@ export function CreatePieceModal({ open, onClose, onCreate }: CreatePieceModalPr
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={submitting || !file || !name.trim()}
+              disabled={submitting || !file || !name.trim() || !material.trim()}
             >
               <Plus size={16} />
               {submitting ? "Guardando..." : "Crear pieza"}

@@ -13,13 +13,14 @@ import { analyzeImage, createPiece } from "../api/client";
 import type { AnalyzeResponse, Piece } from "../types/piece";
 
 interface ScannerViewProps {
+  active: boolean;
   onPieceCreated: (piece: Piece) => void;
   onNotify: (message: string, variant?: "success" | "error") => void;
 }
 
 type InputMode = "upload" | "camera";
 
-export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
+export function ScannerView({ active, onPieceCreated, onNotify }: ScannerViewProps) {
   const [mode, setMode] = useState<InputMode>("upload");
   const [selectedBlob, setSelectedBlob] = useState<Blob | null>(null);
   const [selectedName, setSelectedName] = useState<string>("pieza.png");
@@ -65,7 +66,7 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
       setCameraActive(false);
     }
 
-    if (mode !== "camera") {
+    if (!active || mode !== "camera") {
       stopTracks();
       return;
     }
@@ -113,7 +114,7 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
       cancelled = true;
       stopTracks();
     };
-  }, [mode, facingMode]);
+  }, [active, mode, facingMode]);
 
   function handleModeChange(nextMode: InputMode) {
     setMode(nextMode);
@@ -249,7 +250,10 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
             tabIndex={0}
             onClick={() => fileInputRef.current?.click()}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click();
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
             }}
             onDragOver={(e) => {
               e.preventDefault();
@@ -270,7 +274,10 @@ export function ScannerView({ onPieceCreated, onNotify }: ScannerViewProps) {
               type="file"
               accept="image/*"
               hidden
-              onChange={(e) => handleFileInput(e.target.files)}
+              onChange={(e) => {
+                handleFileInput(e.target.files);
+                e.target.value = "";
+              }}
             />
           </div>
         ) : (

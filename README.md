@@ -37,7 +37,7 @@ flowchart LR
 | :--- | :--- |
 | **Frontend** | React 18, TypeScript, Vite, Lucide Icons, CSS moderno con `<dialog>` nativo |
 | **Backend** | Python 3.11, FastAPI, Pydantic v2, Uvicorn |
-| **Visión Artificial** | OpenCV (`opencv-python-headless`), NumPy, Pillow |
+| **Visión Artificial** | OpenCV (`opencv-python-headless`), NumPy |
 | **Persistencia** | SQLite3 + sistema de archivos local |
 | **Calidad & Contenedores** | Pytest, HTTPX, Ruff, Docker & Docker Compose |
 

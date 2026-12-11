@@ -56,7 +56,7 @@ def test_classify_sample_pieces(sample_dir: Path, filename: str, expected_type: 
     gray = cv2.imread(str(sample_dir / filename), cv2.IMREAD_GRAYSCALE)
     assert gray is not None
     mask = to_binary_mask(gray)
-    classification, metrics = classify_piece(gray, mask)
+    classification, metrics = classify_piece(mask)
 
     assert classification.piece_type == expected_type
     assert classification.confidence >= 0.70
@@ -79,7 +79,7 @@ def test_matcher_exact_self_match(sample_dir: Path) -> None:
         gray = cv2.imread(str(sample_dir / fname), cv2.IMREAD_GRAYSCALE)
         assert gray is not None
         mask = to_binary_mask(gray)
-        classification, _ = classify_piece(gray, mask)
+        classification, _ = classify_piece(mask)
 
         ranked = matcher.rank_candidates(gray, mask, classification, catalog_items)
         assert ranked
@@ -104,7 +104,7 @@ def test_matcher_rotated_and_scaled_variants(sample_dir: Path) -> None:
         assert gray is not None
         variant = _rotate_and_scale(gray, angle=20.0, scale=0.92)
         mask = to_binary_mask(variant)
-        classification, _ = classify_piece(variant, mask)
+        classification, _ = classify_piece(mask)
 
         ranked = matcher.rank_candidates(variant, mask, classification, catalog_items)
         assert ranked
@@ -116,7 +116,7 @@ def test_empty_image_is_indeterminado_and_no_false_match(sample_dir: Path) -> No
     matcher = VisualMatcher()
     empty_gray = np.zeros((240, 320), dtype=np.uint8)
     mask = to_binary_mask(empty_gray)
-    classification, metrics = classify_piece(empty_gray, mask)
+    classification, metrics = classify_piece(mask)
 
     assert classification.piece_type == "Indeterminado"
     assert metrics.contour_count == 0
@@ -139,6 +139,47 @@ def test_dark_object_on_light_background_inverts_cleanly() -> None:
     border = np.concatenate([mask[0, :], mask[-1, :], mask[:, 0], mask[:, -1]])
     assert (np.count_nonzero(border > 127) / border.size) < 0.10
 
-    classification, _ = classify_piece(bg, mask)
+    classification, _ = classify_piece(mask)
     assert classification.piece_type == "Hembra"
+
+
+def test_near_binary_dark_silhouette_on_pure_white_background_inverts_cleanly() -> None:
+    img = np.full((240, 320), 255, dtype=np.uint8)
+    pts = np.array([[160, 45], [75, 195], [245, 195]], dtype=np.int32)
+    cv2.fillPoly(img, [pts], 0)
+
+    mask = to_binary_mask(img)
+    border = np.concatenate([mask[0, :], mask[-1, :], mask[:, 0], mask[:, -1]])
+    assert (np.count_nonzero(border > 127) / border.size) < 0.05
+
+    classification, _ = classify_piece(mask)
+    assert classification.piece_type == "Hembra"
+
+
+def test_matcher_cache_invalidation_and_portrait_aspect_ratio(
+    sample_dir: Path, tmp_path: Path
+) -> None:
+    matcher = VisualMatcher()
+    src = sample_dir / "EspadaMacho.jpg"
+    copied = tmp_path / "espada_macho.jpg"
+    copied.write_bytes(src.read_bytes())
+
+    piece = _build_piece("Espada Macho", "Macho", "espada_macho.jpg")
+    gray = cv2.imread(str(copied), cv2.IMREAD_GRAYSCALE)
+    assert gray is not None
+
+    # Create a portrait-padded variant (non-4:3 aspect ratio)
+    portrait = cv2.copyMakeBorder(gray, 60, 60, 10, 10, cv2.BORDER_CONSTANT, value=0)
+    mask = to_binary_mask(portrait)
+    classification, _ = classify_piece(mask)
+
+    ranked1 = matcher.rank_candidates(portrait, mask, classification, [(piece, copied)])
+    assert ranked1 and ranked1[0].similarity >= 0.65
+    assert copied.resolve() in matcher._cache
+
+    matcher.invalidate(copied)
+    assert copied.resolve() not in matcher._cache
+
+    ranked2 = matcher.rank_candidates(portrait, mask, classification, [(piece, copied)])
+    assert ranked2 and ranked2[0].similarity == ranked1[0].similarity
 

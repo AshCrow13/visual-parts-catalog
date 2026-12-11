@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 PieceType = Literal["Macho", "Hembra", "Indeterminado"]
 
@@ -22,6 +22,8 @@ class PieceResponse(BaseModel):
 
 
 class PieceUpdateRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str | None = Field(default=None, min_length=1, max_length=120)
     piece_type: PieceType | None = None
     material: str | None = Field(default=None, min_length=1, max_length=80)

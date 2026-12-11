@@ -7,12 +7,27 @@ import type {
   SeedResponse,
 } from "../types/piece";
 
+interface ValidationErrorItem {
+  msg?: string;
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = `Error HTTP ${res.status}`;
     try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
+      const body = (await res.json()) as {
+        detail?: string | ValidationErrorItem[];
+      };
+      if (typeof body.detail === "string" && body.detail.trim()) {
+        detail = body.detail;
+      } else if (Array.isArray(body.detail)) {
+        const messages = body.detail
+          .map((item) => (typeof item?.msg === "string" ? item.msg : ""))
+          .filter(Boolean);
+        if (messages.length > 0) {
+          detail = messages.join("; ");
+        }
+      }
     } catch {
       // Ignore JSON parsing failure for non-JSON error payloads
     }
@@ -33,6 +48,7 @@ export async function listPieces(params?: {
   search?: string;
   piece_type?: PieceType | "";
   material?: string;
+  signal?: AbortSignal;
 }): Promise<Piece[]> {
   const query = new URLSearchParams();
   if (params?.search?.trim()) query.set("search", params.search.trim());
@@ -40,7 +56,9 @@ export async function listPieces(params?: {
   if (params?.material?.trim()) query.set("material", params.material.trim());
 
   const qs = query.toString();
-  const res = await fetch(`/api/pieces${qs ? `?${qs}` : ""}`);
+  const res = await fetch(`/api/pieces${qs ? `?${qs}` : ""}`, {
+    signal: params?.signal,
+  });
   return handleResponse<Piece[]>(res);
 }
 

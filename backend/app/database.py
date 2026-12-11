@@ -16,8 +16,9 @@ class PieceRepository:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=15.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 15000")
         try:
             with conn:
                 yield conn
@@ -45,7 +46,7 @@ class PieceRepository:
                 )
                 """
             )
-            conn.commit()
+            conn.execute("PRAGMA journal_mode = WAL")
 
     @staticmethod
     def _row_to_piece(row: sqlite3.Row) -> PieceResponse:
@@ -81,6 +82,10 @@ class PieceRepository:
     ) -> PieceResponse:
         piece_id = str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
+        clean_name = name.strip()
+        clean_material = material.strip()
+        clean_notes = notes.strip()
+        rounded_white_area = round(white_area_pct, 2)
         with self._connect() as conn:
             conn.execute(
                 """
@@ -92,24 +97,34 @@ class PieceRepository:
                 """,
                 (
                     piece_id,
-                    name.strip(),
+                    clean_name,
                     piece_type,
-                    material.strip(),
-                    notes.strip(),
+                    clean_material,
+                    clean_notes,
                     image_filename,
                     width,
                     height,
-                    round(white_area_pct, 2),
+                    rounded_white_area,
                     contour_count,
                     now,
                     now,
                 ),
             )
-            conn.commit()
-        created = self.get_piece(piece_id)
-        if created is None:
-            raise RuntimeError("Failed to read created piece from database.")
-        return created
+        return PieceResponse(
+            id=piece_id,
+            name=clean_name,
+            piece_type=piece_type,
+            material=clean_material,
+            notes=clean_notes,
+            image_filename=image_filename,
+            image_url=f"/uploads/{image_filename}",
+            width=width,
+            height=height,
+            white_area_pct=rounded_white_area,
+            contour_count=contour_count,
+            created_at=now,
+            updated_at=now,
+        )
 
     def list_pieces(
         self,
@@ -187,8 +202,15 @@ class PieceRepository:
                     piece_id,
                 ),
             )
-            conn.commit()
-        return self.get_piece(piece_id)
+        return existing.model_copy(
+            update={
+                "name": updated_name,
+                "piece_type": updated_type,
+                "material": updated_material,
+                "notes": updated_notes,
+                "updated_at": now,
+            }
+        )
 
     def delete_piece(self, piece_id: str) -> PieceResponse | None:
         existing = self.get_piece(piece_id)
@@ -196,7 +218,6 @@ class PieceRepository:
             return None
         with self._connect() as conn:
             conn.execute("DELETE FROM pieces WHERE id = ?", (piece_id,))
-            conn.commit()
         return existing
 
     def count_pieces(self) -> int:

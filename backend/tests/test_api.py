@@ -136,3 +136,65 @@ def test_upload_size_limit_returns_413(tmp_path: Path, sample_dir: Path) -> None
         )
         assert analyze_res.status_code == 413
 
+
+def test_whitespace_validation_and_default_threshold_and_delete_cleanup(
+    tmp_path: Path, sample_dir: Path
+) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        sample_data_dir=sample_dir,
+        default_similarity_threshold=0.72,
+    )
+    app = create_app(settings)
+    img_bytes = _encode_synthetic_triangle()
+
+    with TestClient(app) as api_client:
+        blank_name = api_client.post(
+            "/api/pieces",
+            data={"name": "   ", "material": "Acero"},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert blank_name.status_code == 422
+
+        blank_material = api_client.post(
+            "/api/pieces",
+            data={"name": "Triangulo", "material": "   "},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert blank_material.status_code == 422
+
+        created_res = api_client.post(
+            "/api/pieces",
+            data={"name": "Triangulo Valido", "material": "Acero"},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert created_res.status_code == 201
+        created = created_res.json()
+        assert settings.uploads_dir is not None
+        uploaded_file = settings.uploads_dir / created["image_filename"]
+        assert uploaded_file.exists()
+
+        patch_blank = api_client.patch(
+            f"/api/pieces/{created['id']}",
+            json={"name": "   "},
+        )
+        assert patch_blank.status_code == 422
+
+        analyze_blank_mat = api_client.post(
+            "/api/vision/analyze",
+            data={"material": "   "},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert analyze_blank_mat.status_code == 422
+
+        analyze_default_thresh = api_client.post(
+            "/api/vision/analyze",
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert analyze_default_thresh.status_code == 200
+        assert analyze_default_thresh.json()["threshold"] == 0.72
+
+        del_res = api_client.delete(f"/api/pieces/{created['id']}")
+        assert del_res.status_code == 204
+        assert not uploaded_file.exists()
+

@@ -48,17 +48,23 @@ def extract_primary_contours(
 
 
 def classify_piece(
-    gray: np.ndarray,
     binary_mask: np.ndarray,
+    *,
+    precomputed_contours: tuple[np.ndarray | None, np.ndarray | None, list[np.ndarray]]
+    | None = None,
 ) -> tuple[ClassificationResult, ImageMetrics]:
     """Classify a piece structurally as Macho, Hembra, or Indeterminado and compute metrics."""
-    height, width = gray.shape[:2]
+    height, width = binary_mask.shape[:2]
     total_pixels = float(binary_mask.size)
     white_pixels = float(cv2.countNonZero(binary_mask))
     white_area_pct = (white_pixels / total_pixels) * 100.0 if total_pixels else 0.0
     black_area_pct = 100.0 - white_area_pct
 
-    outer_contour, hole_contour, sig_externals = extract_primary_contours(binary_mask)
+    outer_contour, hole_contour, sig_externals = (
+        precomputed_contours
+        if precomputed_contours is not None
+        else extract_primary_contours(binary_mask)
+    )
     metrics = ImageMetrics(
         width=width,
         height=height,

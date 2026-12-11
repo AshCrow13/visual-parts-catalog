@@ -10,6 +10,8 @@ interface CatalogViewProps {
   onTypeFilterChange: (value: PieceType | "") => void;
   materialFilter: string;
   onMaterialFilterChange: (value: string) => void;
+  hasActiveFilters: boolean;
+  onClearFilters: () => void;
   onSelectPiece: (piece: Piece) => void;
   onOpenCreate: () => void;
   onSeedSamples: () => void;
@@ -31,6 +33,8 @@ export function CatalogView({
   onTypeFilterChange,
   materialFilter,
   onMaterialFilterChange,
+  hasActiveFilters,
+  onClearFilters,
   onSelectPiece,
   onOpenCreate,
   onSeedSamples,
@@ -90,23 +94,36 @@ export function CatalogView({
           <p style={{ margin: 0, color: "var(--text-secondary)" }}>Cargando catálogo...</p>
         </div>
       ) : pieces.length === 0 ? (
-        <div className="empty-state">
-          <Sparkles size={30} style={{ color: "var(--accent)", marginBottom: 10 }} />
-          <h3 style={{ margin: "0 0 6px" }}>No hay piezas registradas</h3>
-          <p style={{ margin: "0 0 16px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-            Puedes cargar las 4 piezas de muestra del Laboratorio CIM o registrar una pieza nueva.
-          </p>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary" onClick={onSeedSamples}>
-              <Sparkles size={15} />
-              Cargar 4 piezas de muestra
-            </button>
-            <button type="button" className="btn" onClick={onOpenCreate}>
-              <Plus size={15} />
-              Registrar manualmente
+        hasActiveFilters ? (
+          <div className="empty-state">
+            <Search size={30} style={{ color: "var(--accent)", marginBottom: 10 }} />
+            <h3 style={{ margin: "0 0 6px" }}>No se encontraron piezas con estos filtros</h3>
+            <p style={{ margin: "0 0 16px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+              Ajusta o limpia los criterios de búsqueda para ver todo el catálogo.
+            </p>
+            <button type="button" className="btn btn-primary" onClick={onClearFilters}>
+              Limpiar filtros
             </button>
           </div>
-        </div>
+        ) : (
+          <div className="empty-state">
+            <Sparkles size={30} style={{ color: "var(--accent)", marginBottom: 10 }} />
+            <h3 style={{ margin: "0 0 6px" }}>No hay piezas registradas</h3>
+            <p style={{ margin: "0 0 16px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+              Puedes cargar las 4 piezas de muestra del Laboratorio CIM o registrar una pieza nueva.
+            </p>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-primary" onClick={onSeedSamples}>
+                <Sparkles size={15} />
+                Cargar 4 piezas de muestra
+              </button>
+              <button type="button" className="btn" onClick={onOpenCreate}>
+                <Plus size={15} />
+                Registrar manualmente
+              </button>
+            </div>
+          </div>
+        )
       ) : (
         <div className="catalog-grid">
           {pieces.map((piece) => (

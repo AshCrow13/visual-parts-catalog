@@ -26,7 +26,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI):
-        repo.init_db()
         yield
 
     application = FastAPI(

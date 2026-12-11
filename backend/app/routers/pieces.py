@@ -1,3 +1,4 @@
+import asyncio
 import shutil
 import uuid
 from pathlib import Path
@@ -7,6 +8,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 
 from app.config import Settings
 from app.database import PieceRepository
+from app.routers.common import read_upload_limited, require_non_blank
 from app.schemas import PieceResponse, PieceType, PieceUpdateRequest, SeedResponse
 from app.vision.classifier import classify_piece
 from app.vision.preprocessing import decode_image_bytes, to_binary_mask, to_grayscale
@@ -96,23 +98,28 @@ def seed_sample_pieces(request: Request) -> SeedResponse:
         img = decode_image_bytes(raw_bytes)
         gray = to_grayscale(img)
         mask = to_binary_mask(gray)
-        classification, metrics = classify_piece(gray, mask)
+        classification, metrics = classify_piece(mask)
 
         dest_filename = f"{uuid.uuid4()}{src_path.suffix.lower()}"
         dest_path = settings.uploads_dir / dest_filename
         shutil.copy2(src_path, dest_path)
 
-        created = repo.create_piece(
-            name=item["name"],
-            piece_type=classification.piece_type,
-            material=item["material"],
-            notes=item["notes"],
-            image_filename=dest_filename,
-            width=metrics.width,
-            height=metrics.height,
-            white_area_pct=metrics.white_area_pct,
-            contour_count=metrics.contour_count,
-        )
+        try:
+            created = repo.create_piece(
+                name=item["name"],
+                piece_type=classification.piece_type,
+                material=item["material"],
+                notes=item["notes"],
+                image_filename=dest_filename,
+                width=metrics.width,
+                height=metrics.height,
+                white_area_pct=metrics.white_area_pct,
+                contour_count=metrics.contour_count,
+            )
+        except Exception:
+            dest_path.unlink(missing_ok=True)
+            raise
+
         created_count += 1
         seeded_pieces.append(created)
 
@@ -131,6 +138,48 @@ def get_piece(piece_id: str, request: Request) -> PieceResponse:
     return piece
 
 
+def _process_and_store_piece(
+    *,
+    raw_bytes: bytes,
+    filename: str | None,
+    name: str,
+    piece_type: PieceType | None,
+    material: str,
+    notes: str,
+    uploads_dir: Path,
+    repo: PieceRepository,
+) -> PieceResponse:
+    try:
+        bgr = decode_image_bytes(raw_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    gray = to_grayscale(bgr)
+    mask = to_binary_mask(gray)
+    classification, metrics = classify_piece(mask)
+
+    final_type = piece_type if piece_type is not None else classification.piece_type
+    dest_filename = f"{uuid.uuid4()}{_safe_suffix(filename)}"
+    dest_path = uploads_dir / dest_filename
+    dest_path.write_bytes(raw_bytes)
+
+    try:
+        return repo.create_piece(
+            name=name,
+            piece_type=final_type,
+            material=material,
+            notes=notes,
+            image_filename=dest_filename,
+            width=metrics.width,
+            height=metrics.height,
+            white_area_pct=metrics.white_area_pct,
+            contour_count=metrics.contour_count,
+        )
+    except Exception:
+        dest_path.unlink(missing_ok=True)
+        raise
+
+
 @router.post("", response_model=PieceResponse, status_code=201)
 async def create_piece(
     request: Request,
@@ -140,41 +189,25 @@ async def create_piece(
     material: Annotated[str, Form(min_length=1, max_length=80)] = "Madera / CNC",
     notes: Annotated[str, Form(max_length=500)] = "",
 ) -> PieceResponse:
+    clean_name = require_non_blank(name, "name")
+    clean_material = require_non_blank(material, "material")
+
     repo = _get_repo(request)
     settings = _get_settings(request)
     assert settings.uploads_dir is not None
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
 
-    raw_bytes = await image.read()
-    if len(raw_bytes) > settings.max_upload_bytes:
-        raise HTTPException(
-            status_code=413,
-            detail="La imagen supera el tamaño máximo permitido (10 MB).",
-        )
-    try:
-        bgr = decode_image_bytes(raw_bytes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    gray = to_grayscale(bgr)
-    mask = to_binary_mask(gray)
-    classification, metrics = classify_piece(gray, mask)
-
-    final_type = piece_type if piece_type is not None else classification.piece_type
-    dest_filename = f"{uuid.uuid4()}{_safe_suffix(image.filename)}"
-    dest_path = settings.uploads_dir / dest_filename
-    dest_path.write_bytes(raw_bytes)
-
-    return repo.create_piece(
-        name=name,
-        piece_type=final_type,
-        material=material,
+    raw_bytes = await read_upload_limited(image, settings.max_upload_bytes)
+    return await asyncio.to_thread(
+        _process_and_store_piece,
+        raw_bytes=raw_bytes,
+        filename=image.filename,
+        name=clean_name,
+        piece_type=piece_type,
+        material=clean_material,
         notes=notes,
-        image_filename=dest_filename,
-        width=metrics.width,
-        height=metrics.height,
-        white_area_pct=metrics.white_area_pct,
-        contour_count=metrics.contour_count,
+        uploads_dir=settings.uploads_dir,
+        repo=repo,
     )
 
 
@@ -206,6 +239,9 @@ def delete_piece(piece_id: str, request: Request) -> None:
     if deleted is None:
         raise HTTPException(status_code=404, detail="Pieza no encontrada.")
 
-    image_path = settings.uploads_dir / deleted.image_filename
-    if image_path.exists():
-        image_path.unlink()
+    uploads_root = settings.uploads_dir.resolve()
+    safe_name = Path(deleted.image_filename).name
+    image_path = (uploads_root / safe_name).resolve()
+    if image_path.is_relative_to(uploads_root):
+        image_path.unlink(missing_ok=True)
+    request.app.state.matcher.invalidate(image_path)
