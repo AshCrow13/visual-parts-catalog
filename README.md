@@ -19,6 +19,14 @@ Aplicación web full-stack para **reconocimiento visual, clasificación geométr
 
 ---
 
+## Capturas
+
+| Escáner y análisis SIFT/RANSAC | Catálogo CRUD con piezas de muestra |
+| :---: | :---: |
+| ![Escáner y análisis OpenCV](docs/screenshots/scanner-analysis.png) | ![Catálogo de piezas](docs/screenshots/catalog.png) |
+
+---
+
 ## Arquitectura
 
 ```mermaid
