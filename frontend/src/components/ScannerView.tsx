@@ -283,13 +283,18 @@ export function ScannerView({ active, onPieceCreated, onNotify }: ScannerViewPro
         ) : (
           <div>
             <div className="camera-box">
-              {cameraError ? (
+              <video
+                ref={videoRef}
+                className="camera-video"
+                playsInline
+                muted
+                style={{ display: cameraError ? "none" : "block" }}
+              />
+              {cameraError && (
                 <div style={{ padding: 20, textAlign: "center", color: "var(--text-secondary)" }}>
                   <VideoOff size={28} style={{ marginBottom: 8 }} />
                   <p style={{ margin: 0, fontSize: "0.86rem" }}>{cameraError}</p>
                 </div>
-              ) : (
-                <video ref={videoRef} className="camera-video" playsInline muted />
               )}
             </div>
             <div className="camera-actions">

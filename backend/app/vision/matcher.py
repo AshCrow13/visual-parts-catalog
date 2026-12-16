@@ -45,6 +45,7 @@ class VisualMatcher:
     def __init__(self) -> None:
         self._cache: dict[Path, _CatalogFeatures] = {}
         self._cache_lock = threading.Lock()
+        self._sift = cv2.SIFT_create()
 
     def invalidate(self, image_path: Path) -> None:
         """Evict cached features for a catalog image path."""
@@ -78,8 +79,7 @@ class VisualMatcher:
         cat_class, _ = classify_piece(cat_mask, precomputed_contours=contours_tuple)
         cat_sift_img = _prep_for_sift(cat_gray)
 
-        sift = cv2.SIFT_create()
-        kp_cat, desc_cat = sift.detectAndCompute(cat_sift_img, None)
+        kp_cat, desc_cat = self._sift.detectAndCompute(cat_sift_img, None)
         white_ratio = cv2.countNonZero(cat_mask) / float(cat_mask.size) if cat_mask.size else 0.0
 
         features = _CatalogFeatures(
@@ -174,8 +174,7 @@ class VisualMatcher:
             return []
 
         query_sift_img = _prep_for_sift(query_gray)
-        sift = cv2.SIFT_create()
-        kp_query_raw, desc_query = sift.detectAndCompute(query_sift_img, None)
+        kp_query_raw, desc_query = self._sift.detectAndCompute(query_sift_img, None)
         kp_query = tuple(kp_query_raw) if kp_query_raw is not None else ()
         query_type = query_classification.piece_type
 

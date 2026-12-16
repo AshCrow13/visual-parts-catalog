@@ -9,7 +9,12 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     """Application settings with environment override support."""
 
-    model_config = SettingsConfigDict(env_prefix="CATALOG_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="CATALOG_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     data_dir: Path = BACKEND_ROOT / "data"
     db_path: Path | None = None

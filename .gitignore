@@ -24,3 +24,4 @@ backend/data/
 .vscode/
 .DS_Store
 Thumbs.db
+.github/modernize/

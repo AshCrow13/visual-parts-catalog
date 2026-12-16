@@ -53,9 +53,12 @@ flowchart LR
 
 ```bash
 cd backend
+cp .env.example .env   # opcional: ajusta variables CATALOG_*
 uv sync
 uv run uvicorn app.main:app --reload --port 8000
 ```
+
+Las variables de entorno opcionales (`CATALOG_DATA_DIR`, `CATALOG_DB_PATH`, `CATALOG_UPLOADS_DIR`, `CATALOG_SAMPLE_DATA_DIR`, `CATALOG_DEFAULT_SIMILARITY_THRESHOLD`, `CATALOG_MAX_UPLOAD_BYTES`, `CATALOG_CORS_ORIGINS`) están documentadas en [`backend/.env.example`](backend/.env.example) y se cargan automáticamente desde `backend/.env`.
 
 La API quedará disponible en `http://127.0.0.1:8000` (documentación interactiva en `/docs`).
 

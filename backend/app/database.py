@@ -137,15 +137,23 @@ class PieceRepository:
         params: list[str] = []
 
         if search and search.strip():
-            term = f"%{search.strip()}%"
-            clauses.append("(name LIKE ? OR notes LIKE ? OR material LIKE ?)")
+            escaped_search = (
+                search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            term = f"%{escaped_search}%"
+            clauses.append(
+                "(name LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\' OR material LIKE ? ESCAPE '\\')"
+            )
             params.extend([term, term, term])
         if piece_type and piece_type.strip():
             clauses.append("piece_type = ?")
             params.append(piece_type.strip())
         if material and material.strip():
-            clauses.append("material LIKE ?")
-            params.append(f"%{material.strip()}%")
+            escaped_material = (
+                material.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            clauses.append("material LIKE ? ESCAPE '\\'")
+            params.append(f"%{escaped_material}%")
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         query = f"SELECT * FROM pieces {where_sql} ORDER BY created_at DESC"

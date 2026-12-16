@@ -7,7 +7,7 @@ import pytest
 from app.schemas import PieceResponse
 from app.vision.classifier import classify_piece
 from app.vision.matcher import VisualMatcher
-from app.vision.preprocessing import to_binary_mask
+from app.vision.preprocessing import apply_normalized_crop, to_binary_mask
 
 
 def _build_piece(name: str, piece_type: str, filename: str) -> PieceResponse:
@@ -182,4 +182,23 @@ def test_matcher_cache_invalidation_and_portrait_aspect_ratio(
 
     ranked2 = matcher.rank_candidates(portrait, mask, classification, [(piece, copied)])
     assert ranked2 and ranked2[0].similarity == ranked1[0].similarity
+
+
+def test_apply_normalized_crop_returns_original_when_incomplete() -> None:
+    img = np.zeros((100, 200, 3), dtype=np.uint8)
+    assert apply_normalized_crop(img) is img
+    assert apply_normalized_crop(img, 0.1, 0.1, None, 0.5) is img
+
+
+def test_apply_normalized_crop_slices_expected_region_and_clamps() -> None:
+    img = np.zeros((100, 200), dtype=np.uint8)
+    img[25:75, 50:150] = 255
+
+    cropped = apply_normalized_crop(img, 0.25, 0.25, 0.5, 0.5)
+    assert cropped.shape == (50, 100)
+    assert np.all(cropped == 255)
+
+    clamped = apply_normalized_crop(img, -0.2, 0.8, 0.5, 0.5)
+    assert clamped.shape[0] >= 1 and clamped.shape[1] >= 1
+    assert clamped.shape == (20, 60)
 
