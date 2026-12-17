@@ -1,5 +1,7 @@
 # Catálogo Visual de Piezas (`visual-parts-catalog`)
 
+**Idioma / Language:** **Español** | [English](README.en.md)
+
 Aplicación web full-stack para **reconocimiento visual, clasificación geométrica (Macho / Hembra) y gestión de catálogo de piezas industriales** mediante OpenCV, FastAPI, SQLite y React.
 
 > **Origen del proyecto:** Evolución y consolidación arquitectónica de dos prototipos desarrollados durante mi práctica profesional en el Laboratorio CIM (UBB):
