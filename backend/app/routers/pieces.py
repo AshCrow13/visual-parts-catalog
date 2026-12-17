@@ -4,11 +4,11 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 
 from app.config import Settings
 from app.database import PieceRepository
-from app.routers.common import read_upload_limited, require_non_blank
+from app.routers.common import read_upload_limited, require_non_blank, require_write_auth
 from app.schemas import PieceResponse, PieceType, PieceUpdateRequest, SeedResponse
 from app.vision.classifier import classify_piece
 from app.vision.preprocessing import decode_image_bytes, to_binary_mask, to_grayscale
@@ -69,7 +69,7 @@ def list_pieces(
     return repo.list_pieces(search=search, piece_type=piece_type, material=material)
 
 
-@router.post("/seed", response_model=SeedResponse)
+@router.post("/seed", response_model=SeedResponse, dependencies=[Depends(require_write_auth)])
 def seed_sample_pieces(request: Request) -> SeedResponse:
     repo = _get_repo(request)
     settings = _get_settings(request)
@@ -180,7 +180,12 @@ def _process_and_store_piece(
         raise
 
 
-@router.post("", response_model=PieceResponse, status_code=201)
+@router.post(
+    "",
+    response_model=PieceResponse,
+    status_code=201,
+    dependencies=[Depends(require_write_auth)],
+)
 async def create_piece(
     request: Request,
     image: Annotated[UploadFile, File(...)],
@@ -211,7 +216,11 @@ async def create_piece(
     )
 
 
-@router.patch("/{piece_id}", response_model=PieceResponse)
+@router.patch(
+    "/{piece_id}",
+    response_model=PieceResponse,
+    dependencies=[Depends(require_write_auth)],
+)
 def update_piece(
     piece_id: str,
     payload: PieceUpdateRequest,
@@ -229,7 +238,11 @@ def update_piece(
     return updated
 
 
-@router.delete("/{piece_id}", status_code=204)
+@router.delete(
+    "/{piece_id}",
+    status_code=204,
+    dependencies=[Depends(require_write_auth)],
+)
 def delete_piece(piece_id: str, request: Request) -> None:
     repo = _get_repo(request)
     settings = _get_settings(request)

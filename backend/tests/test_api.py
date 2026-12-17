@@ -198,3 +198,101 @@ def test_whitespace_validation_and_default_threshold_and_delete_cleanup(
         assert del_res.status_code == 204
         assert not uploaded_file.exists()
 
+
+def test_write_endpoints_require_api_key_when_configured(
+    tmp_path: Path, sample_dir: Path
+) -> None:
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        sample_data_dir=sample_dir,
+        api_key="super-secret-key",
+    )
+    app = create_app(settings)
+    img_bytes = _encode_synthetic_triangle()
+    valid_headers = {"X-API-Key": "super-secret-key"}
+    invalid_headers = {"X-API-Key": "wrong-key"}
+
+    with TestClient(app) as api_client:
+        assert api_client.get("/api/health").status_code == 200
+        assert api_client.get("/api/pieces").status_code == 200
+
+        assert api_client.post("/api/pieces/seed").status_code == 401
+        assert api_client.post("/api/pieces/seed", headers=invalid_headers).status_code == 401
+
+        create_no_key = api_client.post(
+            "/api/pieces",
+            data={"name": "Sin Key", "material": "Acero"},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert create_no_key.status_code == 401
+
+        analyze_readonly = api_client.post(
+            "/api/vision/analyze",
+            data={"auto_register": "false"},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert analyze_readonly.status_code == 200
+
+        analyze_autoreg_no_key = api_client.post(
+            "/api/vision/analyze",
+            data={"auto_register": "true", "register_name": "Auto Sin Key"},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert analyze_autoreg_no_key.status_code == 401
+
+        seed_ok = api_client.post("/api/pieces/seed", headers=valid_headers)
+        assert seed_ok.status_code == 200
+
+        create_ok = api_client.post(
+            "/api/pieces",
+            headers=valid_headers,
+            data={"name": "Con Key", "material": "Acero"},
+            files={"image": ("tri.png", img_bytes, "image/png")},
+        )
+        assert create_ok.status_code == 201
+        piece_id = create_ok.json()["id"]
+
+        assert (
+            api_client.patch(f"/api/pieces/{piece_id}", json={"name": "Bloqueado"}).status_code
+            == 401
+        )
+        assert (
+            api_client.patch(
+                f"/api/pieces/{piece_id}",
+                headers=valid_headers,
+                json={"name": "Actualizado"},
+            ).status_code
+            == 200
+        )
+
+        assert api_client.delete(f"/api/pieces/{piece_id}").status_code == 401
+        del_ok = api_client.delete(f"/api/pieces/{piece_id}", headers=valid_headers)
+        assert del_ok.status_code == 204
+
+
+def test_vision_analyze_prefilters_by_piece_type(client: TestClient, sample_dir: Path) -> None:
+    seed_res = client.post("/api/pieces/seed")
+    assert seed_res.status_code == 200
+
+    img_bytes = (sample_dir / "EspadaHembra.jpg").read_bytes()
+    filtered_hembra = client.post(
+        "/api/vision/analyze",
+        data={"threshold": "0.5", "piece_type": "Hembra"},
+        files={"image": ("espada.jpg", img_bytes, "image/jpeg")},
+    )
+    assert filtered_hembra.status_code == 200
+    hembra_candidates = filtered_hembra.json()["top_candidates"]
+    assert len(hembra_candidates) > 0
+    assert all(c["piece"]["piece_type"] == "Hembra" for c in hembra_candidates)
+
+    filtered_macho = client.post(
+        "/api/vision/analyze",
+        data={"threshold": "0.5", "piece_type": "Macho"},
+        files={"image": ("espada.jpg", img_bytes, "image/jpeg")},
+    )
+    assert filtered_macho.status_code == 200
+    macho_candidates = filtered_macho.json()["top_candidates"]
+    assert len(macho_candidates) > 0
+    assert all(c["piece"]["piece_type"] == "Macho" for c in macho_candidates)
+
+

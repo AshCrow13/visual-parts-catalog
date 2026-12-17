@@ -68,7 +68,9 @@ uv sync
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
-Optional environment variables (`CATALOG_DATA_DIR`, `CATALOG_DB_PATH`, `CATALOG_UPLOADS_DIR`, `CATALOG_SAMPLE_DATA_DIR`, `CATALOG_DEFAULT_SIMILARITY_THRESHOLD`, `CATALOG_MAX_UPLOAD_BYTES`, `CATALOG_CORS_ORIGINS`) are documented in [`backend/.env.example`](backend/.env.example) and loaded automatically from `backend/.env`.
+Optional environment variables (`CATALOG_DATA_DIR`, `CATALOG_DB_PATH`, `CATALOG_UPLOADS_DIR`, `CATALOG_SAMPLE_DATA_DIR`, `CATALOG_DEFAULT_SIMILARITY_THRESHOLD`, `CATALOG_MAX_UPLOAD_BYTES`, `CATALOG_API_KEY`, `CATALOG_CORS_ORIGINS`) are documented in [`backend/.env.example`](backend/.env.example) and loaded automatically from `backend/.env`.
+
+> **Local usage & security:** By default (`CATALOG_API_KEY` unset), the API runs in open mode for local/lab use. When exposed on a network, set `CATALOG_API_KEY` to require the `X-API-Key` header on write operations (`POST`/`PATCH`/`DELETE` on `/api/pieces` and `auto_register=true` on `/api/vision/analyze`).
 
 The API will be available at `http://127.0.0.1:8000` (interactive docs at `/docs`).
 

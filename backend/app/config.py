@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     sample_data_dir: Path = BACKEND_ROOT / "sample_data"
     default_similarity_threshold: float = 0.65
     max_upload_bytes: int = 10 * 1024 * 1024
+    api_key: str | None = None
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

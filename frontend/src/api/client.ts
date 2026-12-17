@@ -115,6 +115,8 @@ export async function analyzeImage(payload: {
   auto_register?: boolean;
   register_name?: string;
   material?: string;
+  crop?: { x: number; y: number; w: number; h: number };
+  pieceType?: PieceType | string;
 }): Promise<AnalyzeResponse> {
   const form = new FormData();
   form.append("image", payload.image, payload.filename ?? "query.png");
@@ -125,6 +127,15 @@ export async function analyzeImage(payload: {
   }
   if (payload.material?.trim()) {
     form.append("material", payload.material.trim());
+  }
+  if (payload.crop) {
+    form.append("crop_x", String(payload.crop.x));
+    form.append("crop_y", String(payload.crop.y));
+    form.append("crop_w", String(payload.crop.w));
+    form.append("crop_h", String(payload.crop.h));
+  }
+  if (payload.pieceType?.trim()) {
+    form.append("piece_type", payload.pieceType.trim());
   }
 
   const res = await fetch("/api/vision/analyze", {

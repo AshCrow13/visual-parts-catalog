@@ -142,7 +142,8 @@ class PieceRepository:
             )
             term = f"%{escaped_search}%"
             clauses.append(
-                "(name LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\' OR material LIKE ? ESCAPE '\\')"
+                "(name LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\' "
+                "OR material LIKE ? ESCAPE '\\')"
             )
             params.extend([term, term, term])
         if piece_type and piece_type.strip():

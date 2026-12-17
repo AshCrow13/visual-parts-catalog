@@ -9,7 +9,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from app.config import Settings
 from app.database import PieceRepository
-from app.routers.common import read_upload_limited, require_non_blank
+from app.routers.common import read_upload_limited, require_non_blank, require_write_auth
 from app.schemas import AnalyzeResponse, PieceResponse
 from app.vision.classifier import classify_piece
 from app.vision.matcher import VisualMatcher
@@ -35,6 +35,7 @@ def _analyze_sync(
     auto_register: bool,
     register_name: str | None,
     material: str,
+    piece_type: str | None,
     uploads_dir: Path,
     repo: PieceRepository,
     matcher: VisualMatcher,
@@ -50,7 +51,7 @@ def _analyze_sync(
     classification, metrics = classify_piece(mask)
     preview_b64 = encode_png_base64(mask)
 
-    pieces = repo.list_pieces()
+    pieces = repo.list_pieces(piece_type=piece_type)
     catalog_items: list[tuple[PieceResponse, Path]] = [
         (piece, uploads_dir / piece.image_filename) for piece in pieces
     ]
@@ -115,11 +116,15 @@ async def analyze_image(
     auto_register: Annotated[bool, Form()] = False,
     register_name: Annotated[str | None, Form(max_length=120)] = None,
     material: Annotated[str, Form(min_length=1, max_length=80)] = "Madera / CNC",
+    piece_type: Annotated[str | None, Form()] = None,
 ) -> AnalyzeResponse:
     settings: Settings = request.app.state.settings
     repo: PieceRepository = request.app.state.repo
     matcher: VisualMatcher = request.app.state.matcher
     assert settings.uploads_dir is not None
+
+    if auto_register:
+        require_write_auth(request, request.headers.get("X-API-Key"))
 
     clean_material = require_non_blank(material, "material")
     effective_threshold = (
@@ -138,6 +143,7 @@ async def analyze_image(
         auto_register=auto_register,
         register_name=register_name,
         material=clean_material,
+        piece_type=piece_type,
         uploads_dir=settings.uploads_dir,
         repo=repo,
         matcher=matcher,

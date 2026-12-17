@@ -1,4 +1,22 @@
-from fastapi import HTTPException, UploadFile
+import hmac
+from typing import Annotated
+
+from fastapi import Header, HTTPException, Request, UploadFile
+
+
+def require_write_auth(
+    request: Request,
+    x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
+) -> None:
+    """Enforce X-API-Key header on write operations when CATALOG_API_KEY is configured."""
+    expected_key: str | None = request.app.state.settings.api_key
+    if not expected_key:
+        return
+    if not x_api_key or not hmac.compare_digest(x_api_key, expected_key):
+        raise HTTPException(
+            status_code=401,
+            detail="API key inválida o ausente.",
+        )
 
 
 async def read_upload_limited(
